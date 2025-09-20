@@ -44,7 +44,33 @@
  * @type number
  * @default 0
  * 
+ * @param InvisibleWindow
+ * @text 使原UI框不可见
+ * @type boolean
+ * @default true
+ * 
+ * @param 自定义对话框相关选项
+ * 
+ * @param UseOwnChoiceList
+ * @text 是否自定义选项框图案
+ * @type boolean
+ * @default true
+ * 
+ * @param ItemAdj_w
+ * @text 选项宽度调整
+ * @type number
+ * @default 0
+ * 
+ * @param ItemAdj_h
+ * @text 选项高度调整
+ * @type number
+ * @default 0
+ * 
  * @help
+ * 本插件用于调整对话窗口 以及对话中的选项窗美化
+ * 若要使用自定义选项框功能，将ChoiceDefault.png与Chosen.png置于img/sysytem目录下
+ * ChoiceDefault.png 未被选择的选项状态
+ * Chosen.png 被选择时的选项状态
  *
  */
 (function(){
@@ -58,6 +84,11 @@
 	var adjustMessageWindow = eval(parameters["adjustMessageWindow"]) || true;
 	var Message_x = Number(parameters["Message_x"] || "0");
 	var Message_y = Number(parameters["Message_y"] || "0");
+	var InvisibleWindow = eval(parameters["InvisibleWindow"]) || true;
+	var UseOwnChoiceList = eval(parameters["UseOwnChoiceList"]) || true;
+    var ItemAdj_w = Number(parameters["ItemAdj_w"] || "0");
+    var ItemAdj_h = Number(parameters["ItemAdj_h"] || "0");
+	//自定义选项框
 
 	//调整选项框位置
 	var _Window_ChoiceList_updatePlacement = Window_ChoiceList.prototype.updatePlacement;
@@ -76,7 +107,20 @@
 			this.x += adjustValue_x;
 		}
 		this.y += adjustValue_y;
+		if (UseOwnChoiceList) this.y += this.height;
+		
 	};
+	//调整选项框与选项大小
+	Window_ChoiceList.prototype.windowWidth = function() {
+    	var width = this.maxChoiceWidth() + this.padding * 2;
+		if (UseOwnChoiceList) return Math.min(width+ItemAdj_w, Graphics.boxWidth);
+    	else return Math.min(width, Graphics.boxWidth);
+	};
+
+	Window_ChoiceList.prototype.lineHeight = function () {
+		if (UseOwnChoiceList) return 36+ItemAdj_h;
+		else return 36;
+	}
 
 	//调整对话框大小
 	var _Window_Message_updatePlacement = Window_Message.prototype.updatePlacement;
@@ -101,5 +145,96 @@
 			this.y += adjustValue_y/2;
 		}
 	};
-	//调整文字起始位置
+	//背景透明化
+	var _Window_Base_standardBackOpacity = Window_Base.prototype.standardBackOpacity;
+	Window_Base.prototype.standardBackOpacity = function() {
+		if (InvisibleWindow) return 0;
+		else _Window_Base_standardBackOpacity.call(this);
+	}
+	//边框透明化
+	var _Window__refreshFrame = Window.prototype._refreshFrame;
+	Window.prototype._refreshFrame = function () {
+		_Window__refreshFrame.call(this);
+		if (InvisibleWindow) this._windowFrameSprite.visible = false;
+	}
+
+//背景 ChoiceBack 未选择 ChoiceDefault 选择 Chosen
+	//修改背景
+	// var _Window_ChoiceList_updateBackground = Window_ChoiceList.prototype.updateBackground;
+	// Window_ChoiceList.prototype.updateBackground = function (){
+	// 	if (UseOwnChoiceList) {
+    //         //绘制背景
+	// 		var filename = "ChoiceBack";
+    //         var _x = 0;
+    //         var _y = 0;
+	// 		var img = ImageManager.loadSystem(filename);
+    //         if (img.isReady()) {
+    //             var sprite = new Sprite(img);
+    //             sprite.x = _x;
+    //             sprite.y = _y;
+    //             this.addChildToBack(sprite);
+    //         }
+	//     }
+
+	// 	_Window_ChoiceList_updateBackground.apply(this, arguments);
+
+	// };
+
+    //按选择与未选择加载选项
+    var _Window_ChoiceList_drawItem = Window_ChoiceList.prototype.drawItem;
+    Window_ChoiceList.prototype.drawItem = function (index) {
+        _Window_ChoiceList_drawItem.apply(this, arguments);//保持原生成选项不变
+        if (UseOwnChoiceList) {
+            var itemW = this.itemWidth(); 
+            var itemH = this.itemHeight();
+            var _x=0;
+            var _y=0;
+            if (index === this.index()) {
+                //绘制被选项
+                //console.log("1");
+                var sprite = new Sprite(this.chosen);
+            }
+            else {
+                //绘制未被选择项
+                //console.log("0");
+                var sprite = new Sprite(this.choiceDefault);
+            }
+            sprite.x = _x;
+            sprite.y = _y + index*itemH;
+            this.addChildToBack(sprite);
+            this.SpriteList.push(sprite);
+            this.spnum++;
+        }
+
+    };
+    Window_ChoiceList.prototype.loadBitmap = function () {
+        this.chosen = ImageManager.loadSystem("Chosen");
+        this.choiceDefault = ImageManager.loadSystem("ChoiceDefault");
+        this.SpriteList = [];
+        this.spnum=0;
+    }
+    var _Window_ChoiceList_initialize = Window_ChoiceList.prototype.initialize;
+    Window_ChoiceList.prototype.initialize = function(messageWindow) {
+        _Window_ChoiceList_initialize.apply(this, arguments);
+        if (UseOwnChoiceList) {
+            this.loadBitmap();
+        }
+    }
+
+    var _Window_Selectable_updateCursor=Window_Selectable.prototype.updateCursor;
+    Window_ChoiceList.prototype.updateCursor = function () {
+		_Window_Selectable_updateCursor.apply(this, arguments);
+		if (UseOwnChoiceList && this.spnum!==0){
+            for (var i=0; i<this.spnum;i++) {
+                this.removeChild(this.SpriteList[i]);
+            }
+            this.SpriteList = [];
+            this.refresh();
+			var rect = this.itemRect(this.index());
+        	this.setCursorRect(rect.x, rect.y, rect.width, rect.height-ItemAdj_h);
+        }
+
+    }
+
+
 })();
